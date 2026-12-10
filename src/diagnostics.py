@@ -182,17 +182,18 @@ def plot_diagnostics(sc, *, verbose=True):
         biomass_pre.append(b)
     biomass_pre = np.array(biomass_pre)
 
-    # Initialise scndMeanAge at 2100 from the static density.  Regrowing
-    # density is cd · f(age)/f(age₀), f = 1 − exp(−age/τ), so it equals the
-    # static density at 2100 even where cd ≥ C_eq (e.g. secdn, othr_nf).
-    sma, f0, area_prev = {}, {}, {}
+    # Regrowing pools, consistent with the flux model's stock term: area that
+    # exists at 2100 is treated as mature and keeps its static density; only
+    # area gained after 2100 regrows, from zero toward C_eq with
+    # f(age) = 1 − exp(−age/τ).  (Ageing the whole 2100 pool instead makes any
+    # pool with cd < C_eq, e.g. HL/ML "othr", gain biomass everywhere from
+    # 2100 onwards — uptake that appears nowhere in the verified fluxes.)
+    # Losses come proportionally out of the mature and regrowing parts.
+    mature, young, young_age = {}, {}, {}
     for ov in regrow_out:
         sv = _out_to_src_name(ov, sc)
-        cd = cm.CARBON_DENSITY.get(sv, 0)
-        ceq = cm.C_EQ[sv]
-        f0[ov] = min(cd / ceq, 0.9999)
-        sma[ov] = -tau * np.log(1.0 - f0[ov])
-        area_prev[ov] = np.nansum(_frac(ds_src, sv, -1) * cell_area)
+        mature[ov] = np.nansum(_frac(ds_src, sv, -1) * cell_area)
+        young[ov], young_age[ov] = 0.0, 0.0
 
     biomass_ext = []
     for ti in range(len(ext_years)):
@@ -204,19 +205,24 @@ def plot_diagnostics(sc, *, verbose=True):
             frac = _frac(ds_ext, ov, ti)
             cd = cm.CARBON_DENSITY.get(sv, cm.CARBON_DENSITY.get(ov, 0))
             if ov in regrow_out:
+                ceq = cm.C_EQ[sv]
                 a_curr = np.nansum(frac * cell_area)
-                a_prev_v = area_prev[ov]
-                a_gained = max(0.0, a_curr - a_prev_v)
-                a_retained = a_prev_v - max(0.0, a_prev_v - a_curr)
-                if a_curr > 0:
-                    sma[ov] = (a_retained * (sma[ov] + 1.0) + a_gained * 0.0) / a_curr
-                else:
-                    sma[ov] += 1.0
-                area_prev[ov] = a_curr
-                density = cd * (1.0 - np.exp(-sma[ov] / tau)) / f0[ov]
-            else:
-                density = cd
-            b += _gbm(frac, density)
+                a_prev = mature[ov] + young[ov]
+                young_age[ov] += 1.0
+                if a_curr >= a_prev:
+                    gain = a_curr - a_prev
+                    tot_young = young[ov] + gain
+                    young_age[ov] = (young[ov] * young_age[ov]) / tot_young if tot_young > 0 else 0.0
+                    young[ov] = tot_young
+                elif a_prev > 0:
+                    keep = a_curr / a_prev
+                    mature[ov] *= keep
+                    young[ov] *= keep
+                stock = (mature[ov] * cd
+                         + young[ov] * ceq * (1.0 - np.exp(-young_age[ov] / tau)))
+                b += stock / 1e9  # GtC
+                continue
+            b += _gbm(frac, cd)
         biomass_ext.append(b)
     biomass_ext = np.array(biomass_ext)
 
