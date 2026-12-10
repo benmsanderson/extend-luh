@@ -339,6 +339,50 @@ SCENARIOS = {
         constrain_alpha_trans=True,
         tau_fixed=35,
     ),
+    "ML": ScenarioConfig(
+        key="ML",
+        model="COFFEE 1.6",
+        scenario="SSP2 - Medium-Low Emissions",
+        # Delivered as GLM inputs (like HL); files kept in the repo's
+        # incoming_ML/ folder rather than under DATA_DIR.  No forest is
+        # supplied, so natural land is a single residual pool "othr" as in HL.
+        folder=str(PROJECT_DIR / "incoming_ML"),
+        states_file="ML_COFFEE_states.nc",  # nominal stem only
+        states_files=[
+            "cropland_ML_COFFEE.nc",   # cropland + the five crop types
+            "grazing_ML_COFFEE.nc",
+            "urban_ML_COFFEE.nc",
+            "flood_ML_COFFEE.nc",      # gridded flood, held as management
+        ],
+        residual_from=["cropland", "grazing", "urban"],
+        # COFFEE supplies its own full biofuel set (crpbiof, crpbf_*, cpbf1_*).
+        biof_file="biof_grids_ML_COFFEE.nc",
+        woodharvest_file="woodharvest_COFFEE_ML_LUH3.nc",
+        fuelwood_file="fuelwood_COFFEE_ML_LUH3.nc",
+        state_vars=["cropland", "pastr", "range", "urban", "othr"],
+        residual_var="othr",
+        renormalize_overfull=False,
+        overshoot_mode="limit_expansion",
+        extra_extend_vars=["c3ann", "c4ann", "c3per", "c4per", "c3nfx"],
+        derived_output_vars={"grazing": ["pastr", "range"]},
+        state_output_groups={
+            "cropland_ML_COFFEE": ["cropland", "c3ann", "c4ann", "c3per", "c4per", "c3nfx"],
+            "grazing_ML_COFFEE": ["grazing", "pastr", "range"],
+            "urban_ML_COFFEE": ["urban"],
+        },
+        mgmt_in_states=True,
+        mgmt_irrig_vars=[],
+        mgmt_fertl_vars=[],
+        mgmt_wood_vars=[],
+        mgmt_extra_vars=["flood"],
+        country_mgmt_files={
+            "COFFEE_ML_fert_country.nc": "zero",        # annual % change
+            "irrig_COFFEE_LUH3.nc": "hold",             # irrigated area per country
+            "flood_country_COFFEE_LUH3.nc": "zero",     # labelled % change
+        },
+        constrain_alpha_trans=True,
+        tau_fixed=35,
+    ),
 }
 
 
